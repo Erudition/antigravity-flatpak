@@ -66,14 +66,41 @@ jobs:
       - name: Extract Metadata & Scrape Changelog
         id: meta
         run: |
-          VERSION=$(grep -oP '(?:stable|antigravity-hub)/\K[0-9]+\.[0-9]+\.[0-9]+' com.google.Antigravity.yml | head -1)
+          # First match = Agent Manager (antigravity-hub URL), second = IDE (stable channel URL).
+          VERSIONS=$(grep -oP '(?:stable|antigravity-hub)/\K[0-9]+\.[0-9]+\.[0-9]+' com.google.Antigravity.yml)
+          VERSION=$(echo "$VERSIONS" | head -1)
+          IDE_VERSION=$(echo "$VERSIONS" | sed -n 2p)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
-          
-          if node .github/scripts/extract_changelog.js $VERSION > changelog.txt 2> scraper_error.log; then
-            echo "notes<<EOF" >> $GITHUB_OUTPUT
-            cat changelog.txt >> $GITHUB_OUTPUT
-            echo "EOF" >> $GITHUB_OUTPUT
+
+          : > changelog.txt
+          NOTES_FOUND=0
+
+          node .github/scripts/extract_changelog.js "$VERSION" app > app_changelog.txt 2> scraper_error.log || true
+          if ! grep -q "No official notes found" app_changelog.txt; then
+            cat app_changelog.txt >> changelog.txt
+            NOTES_FOUND=1
+          fi
+
+          if [ -n "$IDE_VERSION" ]; then
+            node .github/scripts/extract_changelog.js "$IDE_VERSION" ide > ide_changelog.txt 2>> scraper_error.log || true
+            if ! grep -q "No official notes found" ide_changelog.txt; then
+              {
+                [ -s changelog.txt ] && { echo ""; echo "---"; echo ""; }
+                echo "## Antigravity IDE $IDE_VERSION"
+                echo ""
+                cat ide_changelog.txt
+              } >> changelog.txt
+              NOTES_FOUND=1
+            fi
+          fi
+
+          if [ "$NOTES_FOUND" = "1" ]; then
             echo "scraper_status=success" >> $GITHUB_OUTPUT
+            {
+              echo "notes<<CHANGELOG_EOF"
+              cat changelog.txt
+              echo "CHANGELOG_EOF"
+            } >> $GITHUB_OUTPUT
           else
             ERROR_MSG=$(head -n 1 scraper_error.log | sed 's/"/\\"/g')
             echo "scraper_status=failure" >> $GITHUB_OUTPUT
