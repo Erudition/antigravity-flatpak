@@ -71,8 +71,10 @@ jobs:
         # NOTE: Do NOT use `gh pr review --approve` here. The PR is authored by
         # BOT_TOKEN (Erudition); GitHub forbids approving your own PR. The
         # `latest` branch has no protection rules, so no approval is required.
+        # The merge MUST use BOT_TOKEN (a PAT): merges made with the workflow
+        # GITHUB_TOKEN do not fire `push` events, so cd.yml would never run.
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge "$PR_URL" --squash
 
